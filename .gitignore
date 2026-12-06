@@ -1,5 +1,24 @@
+# Dependencies & build outputs
 node_modules/
 /dist/
 /build/
 /.mygo/
 mygo_windows_*.syso
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.log
+
+# Local AI agent skills & configs
+.agents/
+.claude/
+.cursor/
+
+# Go test/coverage artifacts
+*.test
+*.out
+coverage.txt

@@ -1,0 +1,41 @@
+name: Build & Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: go test -race ./...
+      - run: bun run build -- -platform darwin/universal -sign -
+      - uses: actions/upload-artifact@v4
+        with:
+          name: claude-network-checker-macos-universal
+          path: build/darwin-universal/*.dmg
+
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: go test ./...
+      - run: bun run build -- -platform windows/amd64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: claude-network-checker-windows-amd64
+          path: |
+            build/windows-amd64/*.exe

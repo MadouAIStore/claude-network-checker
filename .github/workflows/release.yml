@@ -6,12 +6,30 @@ on:
       - "v*"
   workflow_dispatch:
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
+env:
+  RELEASE_BODY: |
+    检查本机访问 Claude 全套 **59 个关联域名** 与 **4 个直连 IP 段（共 63 项）** 走的是什么出口 IP，排查分流漏配、多节点跳变与 IPv6 泄露风险。
+    参考配置指南：[使用 Claude 时的网络配置：分流的域名与关闭 IPv6](https://madouai.store/blog/claude-network-setup)
+
+    ### 下载说明
+    - **macOS（Apple Silicon M系列 + Intel 通用）**：
+      - 下载 `*-macos-universal.dmg` 或 `*-macos-universal.zip`（解压后将 `Claude Network Checker.app` 拖入 `Applications` 即可）。
+      - 若首次打开提示「无法验证开发者 / 已损坏」，可在「系统设置 → 隐私与安全性」点击「仍要打开」，或在终端执行：`sudo xattr -cr "/Applications/Claude Network Checker.app"`
+    - **Windows 10 / 11（64 位电脑）**：
+      - 安装版：`*-windows-x64-setup.exe`
+      - 绿色单文件免安装版：`*-windows-x64-portable.exe`（双击直接运行）
+    - **Windows ARM64**：`*-windows-arm64-portable.exe`
+
 jobs:
-  build-macos:
-    runs-on: macos-latest
+  release-macos-zip:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -20,18 +38,25 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: go test -race ./...
-      - run: |
+      - name: Build & sign macOS Universal .app
+        run: |
           VER="${GITHUB_REF_NAME#v}"
           if [ "$VER" = "$GITHUB_REF_NAME" ]; then VER="0.1.0"; fi
-          bun run build -- -platform darwin/universal -version "$VER" -sign -
+          curl -fsSL "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz" | tar -xz
+          RCODESIGN="$PWD/apple-codesign-0.29.0-x86_64-unknown-linux-musl/rcodesign"
+          bun run build -- -platform darwin/universal -version "$VER" -skip-dmg
+          "$RCODESIGN" sign "build/darwin-universal/Claude Network Checker.app"
           mkdir -p release-assets
-          cp build/darwin-universal/*.dmg "release-assets/claude-network-checker-${VER}-macos-universal.dmg"
-      - uses: actions/upload-artifact@v4
+          (cd build/darwin-universal && zip -qry "../../release-assets/claude-network-checker-${VER}-macos-universal.zip" "Claude Network Checker.app")
+      - name: Upload macOS Universal .zip to Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
         with:
-          name: macos-assets
-          path: release-assets/*
+          name: Claude Network Checker ${{ github.ref_name }}
+          body: ${{ env.RELEASE_BODY }}
+          files: release-assets/*.zip
 
-  build-windows:
+  release-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -54,41 +79,34 @@ jobs:
           fi
           cp "build/windows-amd64/Claude Network Checker.exe" "release-assets/claude-network-checker-${VER}-windows-x64-portable.exe"
           cp "build/windows-arm64/Claude Network Checker.exe" "release-assets/claude-network-checker-${VER}-windows-arm64-portable.exe"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-assets
-          path: release-assets/*
-
-  publish-release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build-macos, build-windows]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist-assets
-          merge-multiple: true
-      - name: Generate SHA256SUMS
-        run: |
-          cd dist-assets
-          sha256sum claude-network-checker-* > SHA256SUMS.txt
-          cat SHA256SUMS.txt
-      - name: Create GitHub Release
+      - name: Upload Windows installers to Release
+        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           name: Claude Network Checker ${{ github.ref_name }}
-          generate_release_notes: true
-          body: |
-            检查本机访问 Claude 全套 **59 个关联域名** 与 **4 个直连 IP 段（共 63 项）** 走的是什么出口 IP，排查分流漏配、多节点跳变与 IPv6 泄露风险。
-            参考配置指南：[使用 Claude 时的网络配置：分流的域名与关闭 IPv6](https://madouai.store/blog/claude-network-setup)
+          body: ${{ env.RELEASE_BODY }}
+          files: release-assets/*.exe
 
-            ### 下载说明
-            - **macOS（Apple Silicon M系列 + Intel 通用）**：下载 `*-macos-universal.dmg`，打开后拖入 `Applications` 即可。
-              > 若首次打开提示「无法验证开发者 / 已损坏」，可在「系统设置 → 隐私与安全性」点击「仍要打开」，或在终端运行：`sudo xattr -cr "/Applications/Claude Network Checker.app"`
-            - **Windows 10 / 11（64 位电脑）**：
-              - 安装版：`*-windows-x64-setup.exe`
-              - 绿色单文件免安装版：`*-windows-x64-portable.exe`（双击直接运行）
-            - **Windows ARM64**：`*-windows-arm64-portable.exe`
-          files: |
-            dist-assets/claude-network-checker-*
-            dist-assets/SHA256SUMS.txt
+  release-macos-dmg:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Build macOS Universal .dmg
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          if [ "$VER" = "$GITHUB_REF_NAME" ]; then VER="0.1.0"; fi
+          bun run build -- -platform darwin/universal -version "$VER" -sign -
+          mkdir -p release-assets
+          cp build/darwin-universal/*.dmg "release-assets/claude-network-checker-${VER}-macos-universal.dmg"
+      - name: Attach macOS .dmg to Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Claude Network Checker ${{ github.ref_name }}
+          body: ${{ env.RELEASE_BODY }}
+          files: release-assets/*.dmg

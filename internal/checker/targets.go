@@ -46,17 +46,17 @@ type CategoryMeta struct {
 // Target defines one domain or IP-CIDR block from the Claude network setup guide.
 type Target struct {
 	ID            string        `json:"id"`
-	Value         string        `json:"value"`                   // Canonical domain or CIDR, e.g. "claude.ai" or "160.79.104.0/21"
-	Kind          TargetKind    `json:"kind"`                    // "domain" or "ip_cidr"
-	Category      CategoryID    `json:"category"`                // Functional category
-	CategoryTitle string        `json:"categoryTitle"`           // Display title of category
-	Purpose       string        `json:"purpose"`                 // Plain-Chinese explanation for ordinary users
-	Rule          string        `json:"rule"`                    // Clash/Surge rule snippet
-	ProbeHost     string        `json:"probeHost,omitempty"`     // Subdomain or host to probe when apex has dummy/empty A record
-	ProbeIP       string        `json:"probeIp,omitempty"`       // Representative IP inside CIDR for KindIPCIDR
-	TraceHostHdr  string        `json:"traceHostHdr,omitempty"`  // Optional HTTP Host header for raw-IP trace
-	Strategy      ProbeStrategy `json:"strategy"`                // Preferred probing strategy
-	Critical      bool          `json:"critical"`                // Core login/session/risk-control endpoint
+	Value         string        `json:"value"`                  // Canonical domain or CIDR, e.g. "claude.ai" or "160.79.104.0/21"
+	Kind          TargetKind    `json:"kind"`                   // "domain" or "ip_cidr"
+	Category      CategoryID    `json:"category"`               // Functional category
+	CategoryTitle string        `json:"categoryTitle"`          // Display title of category
+	Purpose       string        `json:"purpose"`                // Plain-Chinese explanation for ordinary users
+	Rule          string        `json:"rule"`                   // Clash/Surge rule snippet
+	ProbeHost     string        `json:"probeHost,omitempty"`    // Subdomain or host to probe when apex has dummy/empty A record
+	ProbeIP       string        `json:"probeIp,omitempty"`      // Representative IP inside CIDR for KindIPCIDR
+	TraceHostHdr  string        `json:"traceHostHdr,omitempty"` // Optional HTTP Host header for raw-IP trace
+	Strategy      ProbeStrategy `json:"strategy"`               // Preferred probing strategy
+	Critical      bool          `json:"critical"`               // Core login/session/risk-control endpoint
 }
 
 // Categories returns the ordered list of target categories.

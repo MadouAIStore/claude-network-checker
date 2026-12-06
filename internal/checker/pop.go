@@ -101,15 +101,13 @@ func ExtractEdgePoP(h http.Header) EdgePoP {
 		}
 	}
 
-	// 3. Fastly: X-Served-By: e.g. "cache-lax-khhr7300042-LAX" or "cache-ams-eham8680085-AMS, cache-lax..."
+	// 3. Fastly: X-Served-By: e.g. "cache-ams-eham8680085-AMS, cache-lax-khhr7300042-LAX"
+	// When Origin Shielding is active, Fastly lists [shield, edge]; the last hop is the client-facing edge PoP.
 	if served := strings.TrimSpace(h.Get("X-Served-By")); served != "" {
-		// Take first hop (edge closest to client)
-		first := served
-		if comma := strings.IndexByte(first, ','); comma != -1 {
-			first = strings.TrimSpace(first[:comma])
-		}
-		if idx := strings.LastIndexByte(first, '-'); idx != -1 && len(first)-idx-1 == 3 {
-			code := strings.ToUpper(first[idx+1:])
+		parts := strings.Split(served, ",")
+		edge := strings.TrimSpace(parts[len(parts)-1])
+		if idx := strings.LastIndexByte(edge, '-'); idx != -1 && len(edge)-idx-1 == 3 {
+			code := strings.ToUpper(edge[idx+1:])
 			if reThreeUpper.MatchString(code) {
 				return buildPoP("Fastly", code)
 			}

@@ -269,7 +269,8 @@ func ShouldBypassProxy(host string, exceptions []string) bool {
 	if lowerHost == "localhost" || lowerHost == "127.0.0.1" || lowerHost == "::1" {
 		return true
 	}
-	addr, isIP := netip.ParseAddr(lowerHost)
+	addr, parseErr := netip.ParseAddr(lowerHost)
+	isIP := parseErr == nil
 	if isIP && addr.IsLoopback() {
 		return true
 	}

@@ -1,4 +1,5 @@
 import { Channel, isCallError } from "mygo-runtime";
+import * as Flags3x2 from "country-flag-icons/string/3x2";
 import {
   CheckerService,
   type AppConfig,
@@ -129,6 +130,16 @@ function redactDirectInText(text: string, directIP?: string, directV6?: string):
     out = out.replaceAll(directV6, maskIPClient(directV6, true));
   }
   return out;
+}
+
+const flagRegistry = Flags3x2 as Record<string, string>;
+
+function flagIconHTML(countryCode: string | undefined | null): string {
+  if (!countryCode) return "";
+  const code = countryCode.trim().toUpperCase();
+  const svg = flagRegistry[code];
+  if (!svg) return "";
+  return `<span class="flag-icon" title="${esc(code)}" aria-hidden="true">${svg}</span>`;
 }
 
 function showToast(msg: string) {
@@ -339,7 +350,7 @@ function renderMetricsGrid(): string {
   // Card 1: Primary Claude Exit IP
   let pVal = "待检测";
   let pBadge = `<span class="pill pill-neutral">未运行</span>`;
-  let pSub = "点击右上角「开始全面检测」获取";
+  let pSubHTML = esc("点击右上角「开始全面检测」获取");
   if (primary) {
     const isSameAsDirect = direct && primary.ip === direct.ip;
     pVal = isSameAsDirect ? maskIPClient(primary.ip, state.config.maskDirectIp) : primary.ip;
@@ -349,34 +360,38 @@ function renderMetricsGrid(): string {
       pBadge = `<span class="pill pill-pass">受支持地区</span>`;
     }
     const loc = [primary.countryName, primary.city || primary.region].filter(Boolean).join(" · ");
-    pSub = [loc, primary.org].filter(Boolean).join(" · ") || "已获取出口";
+    const subText = [loc, primary.org].filter(Boolean).join(" · ") || "已获取出口";
+    pSubHTML = `${flagIconHTML(primary.countryCode)}${esc(subText)}`;
   } else if (rep) {
     pVal = "连接失败";
     pBadge = `<span class="pill pill-error">不可达</span>`;
-    pSub = "无法访问 claude.ai，请检查代理连通性";
+    pSubHTML = esc("无法访问 claude.ai，请检查代理连通性");
   }
 
   // Card 2: Domestic Direct IP
   let dVal = "待检测";
   let dBadge = `<span class="pill pill-neutral">本机基线</span>`;
-  let dSub = "用于对比识别是否有请求漏回宽带直连";
+  let dSubHTML = esc("用于对比识别是否有请求漏回宽带直连");
   if (direct) {
     dVal = maskIPClient(direct.ip, state.config.maskDirectIp);
     const leaked = rep && rep.summary.leakCount > 0;
     dBadge = leaked
       ? `<span class="pill pill-leak">发现泄露</span>`
       : `<span class="pill pill-pass">已隔离保护</span>`;
-    dSub = leaked ? "部分域名暴露了真实宽带或受限出口" : `${direct.countryName || "本地宽带"} · 未泄露给 Claude`;
+    const subText = leaked
+      ? "部分域名暴露了真实宽带或受限出口"
+      : `${direct.countryName || "本地宽带"} · 未泄露给 Claude`;
+    dSubHTML = `${flagIconHTML(direct.countryCode || "CN")}${esc(subText)}`;
   } else if (rep) {
     dVal = "全局代理接管";
     dBadge = `<span class="pill pill-pass">无直连暴露</span>`;
-    dSub = "国内测速点亦走代理（Global 模式或海外网络）";
+    dSubHTML = esc("国内测速点亦走代理（Global 模式或海外网络）");
   }
 
   // Card 3: Split-Routing Consistency
   let cVal = `0 / ${state.targets.length}`;
   let cBadge = `<span class="pill pill-neutral">59 域名 + 4 IP段</span>`;
-  let cSub = "要求全部指向同一固定节点";
+  let cSubHTML = esc("要求全部指向同一固定节点");
   if (rep) {
     cVal = `${rep.summary.passCount} / ${rep.summary.total} 通过`;
     const bad = rep.summary.leakCount + rep.summary.mismatchCount + rep.summary.errorCount;
@@ -388,10 +403,15 @@ function renderMetricsGrid(): string {
       cBadge = `<span class="pill pill-mismatch">${bad} 项需关注</span>`;
     }
     const uniqueCount = rep.summary.uniqueExitIps?.length ?? 0;
-    cSub =
+    const uniqueFlags = (rep.summary.uniqueExitIps ?? [])
+      .slice(0, 4)
+      .map((g) => flagIconHTML(g.countryCode))
+      .join("");
+    const subText =
       uniqueCount <= 1
         ? `共观测到 ${uniqueCount || 1} 个海外出口 IP`
         : `观测到 ${uniqueCount} 个不同出口 IP，请排查分流`;
+    cSubHTML = `${uniqueFlags}${esc(subText)}`;
   } else if (state.scanning && state.resultsByIndex.size > 0) {
     cVal = `已检 ${state.resultsByIndex.size} / ${state.total}`;
     cBadge = `<span class="pill pill-brand">检测中</span>`;
@@ -400,7 +420,7 @@ function renderMetricsGrid(): string {
   // Card 4: IPv6 & Local Tunnel Mode
   let vVal = "待检测";
   let vBadge = `<span class="pill pill-neutral">防绕过检查</span>`;
-  let vSub = "检查宽带 IPv6 与 TUN 虚拟网卡";
+  let vSubHTML = esc("检查宽带 IPv6 与 TUN 虚拟网卡");
   if (ipv6) {
     if (ipv6.status === "disabled") {
       vVal = "无 IPv6 出口";
@@ -414,29 +434,34 @@ function renderMetricsGrid(): string {
     }
     const tunTag = env?.tun.active ? "TUN 虚拟网卡已开" : env?.proxy.enabled ? "仅系统代理 (无 TUN)" : "未检测到代理";
     const clashTag = rep?.clashConnected ? ` · Clash 已关联` : "";
-    vSub = `${tunTag}${clashTag}`;
+    const v6Flag = ipv6.directIPv6
+      ? flagIconHTML("CN")
+      : ipv6.overseasLoc
+        ? flagIconHTML(ipv6.overseasLoc)
+        : "";
+    vSubHTML = `${v6Flag}${esc(`${tunTag}${clashTag}`)}`;
   }
 
   return `<section class="metrics-grid">
     <div class="metric-card">
       <div class="metric-head"><span>Claude 主出口 IP</span>${pBadge}</div>
       <div class="metric-value selectable">${esc(pVal)}</div>
-      <div class="metric-sub selectable">${esc(pSub)}</div>
+      <div class="metric-sub selectable">${pSubHTML}</div>
     </div>
     <div class="metric-card">
       <div class="metric-head"><span>本机宽带直连 IP</span>${dBadge}</div>
       <div class="metric-value selectable">${esc(dVal)}</div>
-      <div class="metric-sub">${esc(dSub)}</div>
+      <div class="metric-sub">${dSubHTML}</div>
     </div>
     <div class="metric-card">
       <div class="metric-head"><span>63 项分流一致性</span>${cBadge}</div>
       <div class="metric-value sans">${esc(cVal)}</div>
-      <div class="metric-sub">${esc(cSub)}</div>
+      <div class="metric-sub">${cSubHTML}</div>
     </div>
     <div class="metric-card">
       <div class="metric-head"><span>IPv6 与本地接管模式</span>${vBadge}</div>
       <div class="metric-value sans">${esc(vVal)}</div>
-      <div class="metric-sub">${esc(vSub)}</div>
+      <div class="metric-sub">${vSubHTML}</div>
     </div>
   </section>`;
 }
@@ -492,12 +517,14 @@ function renderRow(index: number): string {
     const clashNodeTag =
       r.clashRoute?.leafNode ? `<span class="pill pill-brand">${esc(r.clashRoute.leafNode)}</span>` : "";
 
+    const rowCountryCode = r.exitGeo?.countryCode || r.edgePop?.countryCode || "";
+    const rowFlagHTML = flagIconHTML(rowCountryCode);
     const dispExit = redactDirectInText(r.exitLabel || "—", directIP, state.ipv6?.directIPv6);
     const dispDetail = redactDirectInText(r.detail || "", directIP, state.ipv6?.directIPv6);
 
     routeHTML = `
       <div class="route-main">
-        <span class="route-ip selectable">${esc(dispExit)}</span>
+        ${rowFlagHTML}<span class="route-ip selectable">${esc(dispExit)}</span>
         ${sourceTag}
         ${clashNodeTag}
       </div>

@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "country-flag-icons": "^1.6.20",
     "mygo-runtime": "^0.11.1"
   },
   "devDependencies": {
